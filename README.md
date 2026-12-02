@@ -266,8 +266,7 @@ additional federated sources grow by validated need (tracked in the issue backlo
 
 ## Development
 
-This repo follows the [**throughline**](AGENTS.md) working discipline — see `AGENTS.md` for the operational
-floor (worktree-per-session, PR-per-cycle, review-before-land). Tests:
+This repo follows the [**throughline**](AGENTS.md) working discipline. Tests:
 
 ```sh
 uv run pytest
