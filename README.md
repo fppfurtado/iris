@@ -33,12 +33,13 @@ uv tool install .             # with uv (recommended)
 pip install .                # with pip
 ```
 
-For development (runtime + test deps):
+For development, `uv` installs the `dev` dependency group (pytest, a pinned ruff) by default:
 
 ```sh
-uv sync --extra dev
+uv sync
 uv run iris --help
 uv run pytest
+uv run ruff check
 ```
 
 ## Configure — `sources.toml`
@@ -266,8 +267,9 @@ additional federated sources grow by validated need (tracked in the issue backlo
 
 ## Development
 
-This repo follows the [**throughline**](AGENTS.md) working discipline. Tests:
+This repo follows the [**throughline**](AGENTS.md) working discipline. Tests and lint:
 
 ```sh
 uv run pytest
+uv run ruff check
 ```

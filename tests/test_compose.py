@@ -105,8 +105,6 @@ def test_task_referencing_unknown_repo_surfaces_as_unmatched():
 # --- F6-T4: compose_referenced_nodes — item ⋈ referenced-nodes + data-derived blocker marking ---
 
 from iris.core.compose import ReferencedChain, compose_referenced_nodes, is_gate_marked  # noqa: E402
-from iris.core.federation import FederationResult  # noqa: E402
-from iris.core.model import Node  # noqa: E402
 
 
 def _chain_result():
@@ -295,8 +293,6 @@ def test_lifecycle_state_lowercases_and_open_wins():
 
 
 # --- item-inbound-context v3 SP-T13: compose_inbound computes the states once ---
-
-from iris.core.compose import compose_inbound  # noqa: E402
 
 
 def test_compose_inbound_sets_item_and_task_states():
