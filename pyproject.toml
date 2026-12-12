@@ -35,9 +35,12 @@ Issues = "https://github.com/fppfurtado/iris/issues"
 iris = "iris.cli:main"
 iris-mcp = "iris.mcp_adapter:main"
 
-[project.optional-dependencies]
+[dependency-groups]
+# Installed by a plain `uv sync` / `uv run` (uv's default group), so a fresh worktree needs no extra step.
+# Limit: a runtime launched as `uv run --directory <checkout> iris` installs it too; add `--no-dev` there.
 dev = [
     "pytest>=8",
+    "ruff==0.17.7",
 ]
 
 [build-system]
@@ -46,3 +49,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/iris"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+# Explicit, so the result does not move with ruff's own defaults: pycodestyle errors + pyflakes,
+# the set the `noqa` comments in src/ and tests/ were written against (the vendored .ci/ file has its own).
+select = ["E4", "E7", "E9", "F"]
