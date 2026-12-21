@@ -653,14 +653,15 @@ def test_non_constellation_repo_source_never_claims_not_found_in_constellation()
     assert not any("not found in constellation" in n for n in scoped.notes)
 
 
-def test_present_rejects_bare_string_repos() -> None:
-    # D4: passing a bare str as `repos` fails loudly instead of splitting into characters.
+def test_present_rejects_bare_string_or_non_str_repos() -> None:
+    # D4: passing a bare str/bytes/bytearray or non-str items as `repos` fails loudly with TypeError.
     import pytest
 
     from iris._present import normalize_context_args, relevant_repos
     from iris.core.compose import Composition
 
-    with pytest.raises(TypeError):
-        normalize_context_args("", "iris")
-    with pytest.raises(TypeError):
-        relevant_repos(Composition(), "", "iris")
+    for bad in ("iris", b"iris", bytearray(b"iris"), [b"iris"], [None], [123]):
+        with pytest.raises(TypeError):
+            normalize_context_args("", bad)  # type: ignore[arg-type]
+        with pytest.raises(TypeError):
+            relevant_repos(Composition(), "iris#1", bad)  # type: ignore[arg-type]

@@ -54,20 +54,30 @@ class ScopedContext:
     telemetry_extra: dict[str, object] = field(default_factory=dict)
 
 
+def _validate_repos_sequence(repos: Sequence[str]) -> list[str]:
+    """Validate that ``repos`` is a non-string sequence of ``str`` items."""
+    if isinstance(repos, (str, bytes, bytearray)):
+        raise TypeError("repos must be a sequence of repo names, not a single string")
+    items: list[str] = []
+    for raw in repos:
+        if not isinstance(raw, str):
+            raise TypeError(f"repo name must be str, got {type(raw).__name__}")
+        items.append(raw)
+    return items
+
+
 def normalize_context_args(
     task: str | None = "", repos: Sequence[str] | None = None
 ) -> tuple[str, tuple[str, ...]]:
     """Validate and normalise ``context`` inputs. Raises ``ValueError`` on invalid arguments.
 
     Strips whitespace on repo names, rejects any blank entry, deduplicates preserving first-seen order,
-    and requires at least a non-blank ``task`` or one repo. Rejects a bare ``str``/``bytes`` passed as
-    ``repos`` (which would otherwise iterate characters).
+    and requires at least a non-blank ``task`` or one repo. Rejects a bare ``str``/``bytes``/``bytearray``
+    or non-``str`` element passed as ``repos`` with ``TypeError``.
     """
     cleaned_repos: list[str] = []
     if repos is not None:
-        if isinstance(repos, (str, bytes)):
-            raise TypeError("repos must be a sequence of repo names, not a single string")
-        for raw in repos:
+        for raw in _validate_repos_sequence(repos):
             name = raw.strip()
             if not name:
                 raise ValueError("repo name cannot be blank")
@@ -83,9 +93,8 @@ def relevant_repos(
     composition: Composition, task: str, repos: Sequence[str] = ()
 ) -> list[ComposedRepo]:
     """The composed repos worth displaying for ``task`` / ``repos`` — restricted to the active scope."""
-    if isinstance(repos, (str, bytes)):
-        raise TypeError("repos must be a sequence of repo names, not a single string")
-    scope = set(repos) if repos else set(repo_refs(task))
+    validated = _validate_repos_sequence(repos)
+    scope = set(validated) if validated else set(repo_refs(task))
     if not scope:
         return []
     return [rw for rw in composition.repos if rw.repo.id in scope]
