@@ -125,6 +125,12 @@ frozen value objects and exposes no write path to any source.
 - **Definition:** a human-maintained list of member names outside iris that must match membership,
   declared in `[[check.mirrors]]` with a pattern that extracts the listed names.
 
+### Context scope
+- **Definition:** the repos a `context` read composes: the repos it names explicitly (`--repo` / `repos`),
+  else the repos its text cites by `<repo>#<n>`; a bare repo name is not a citation. Issues, tasks and
+  identity misses are composed and shown only for that scope, and a known repo in scope is shown even with
+  no issue or task. A read with no scope composes no repos: it returns grounding only.
+
 ### Issue
 - **Parent:** Node (`kind="issue"`).
 - **Definition:** a tracker issue from a forge (gh/glab). In a `context` read only OPEN issues are
