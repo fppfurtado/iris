@@ -54,29 +54,37 @@ class ScopedContext:
     telemetry_extra: dict[str, object] = field(default_factory=dict)
 
 
-def normalize_context_args(task: str = "", repos: Sequence[str] | None = None) -> tuple[str, tuple[str, ...]]:
+def normalize_context_args(
+    task: str | None = "", repos: Sequence[str] | None = None
+) -> tuple[str, tuple[str, ...]]:
     """Validate and normalise ``context`` inputs. Raises ``ValueError`` on invalid arguments.
 
     Strips whitespace on repo names, rejects any blank entry, deduplicates preserving first-seen order,
-    and requires at least a non-blank ``task`` or one repo.
+    and requires at least a non-blank ``task`` or one repo. Rejects a bare ``str``/``bytes`` passed as
+    ``repos`` (which would otherwise iterate characters).
     """
     cleaned_repos: list[str] = []
     if repos is not None:
+        if isinstance(repos, (str, bytes)):
+            raise TypeError("repos must be a sequence of repo names, not a single string")
         for raw in repos:
             name = raw.strip()
             if not name:
                 raise ValueError("repo name cannot be blank")
             cleaned_repos.append(name)
     explicit = tuple(dict.fromkeys(cleaned_repos))
-    if not task.strip() and not explicit:
+    raw_task = task or ""
+    if not raw_task.strip() and not explicit:
         raise ValueError("expected a task query, at least one repo, or both")
-    return task if task.strip() else "", explicit
+    return raw_task if raw_task.strip() else "", explicit
 
 
 def relevant_repos(
     composition: Composition, task: str, repos: Sequence[str] = ()
 ) -> list[ComposedRepo]:
     """The composed repos worth displaying for ``task`` / ``repos`` — restricted to the active scope."""
+    if isinstance(repos, (str, bytes)):
+        raise TypeError("repos must be a sequence of repo names, not a single string")
     scope = set(repos) if repos else set(repo_refs(task))
     if not scope:
         return []
@@ -116,11 +124,11 @@ def _unknown_repo_notes(
     """Notes for explicit ``--repo`` names absent from a healthy constellation."""
     if not explicit:
         return []
-    constellation_names = [spec.name for spec in config.sources if spec.type == "constellation"]
-    if constellation_names:
-        if any(name in result.degraded for name in constellation_names):
-            return []
-    elif not composed.repos or result.degraded:
+    # Match Registry.resolve: an omitted `type` falls back to the source's section `name`.
+    constellation_names = [
+        spec.name for spec in config.sources if (spec.type or spec.name) == "constellation"
+    ]
+    if not constellation_names or any(name in result.degraded for name in constellation_names):
         return []
     repo_ids = {rw.repo.id for rw in composed.repos}
     ambiguous_names = {
@@ -137,7 +145,7 @@ def _unknown_repo_notes(
 
 def assemble_context(
     config,
-    task: str,
+    task: str | None,
     repos: Sequence[str] | None,
     federate: Callable[..., FederationResult],
 ) -> ScopedContext:

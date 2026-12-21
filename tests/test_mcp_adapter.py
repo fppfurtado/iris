@@ -20,9 +20,13 @@ async def _connect_and_call(tag: str) -> tuple[set[str], list[dict]]:
     return {t.name for t in tools}, result.structured_content["result"]
 
 
-async def _call_context(task: str = "", repos: list[str] | None = None) -> dict:
+async def _call_context(
+    task: str | None = "", repos: list[str] | None = None, *, send_null_task: bool = False
+) -> dict:
     args: dict = {}
-    if task != "":
+    if send_null_task:
+        args["task"] = None
+    elif task:
         args["task"] = task
     if repos is not None:
         args["repos"] = repos
@@ -163,8 +167,14 @@ def test_mcp_context_explicit_repos_and_strict_empty_scope_parity(tmp_path, monk
     assert missing["repos"] == []
     assert "repo 'missing' not found in constellation" in missing["notes"]
 
-    # 4. Invalid args return error dict (parity with `inbound`).
+    # 4. Explicit null task with repos works (D2: MCP clients often send null for optional params).
+    null_task = asyncio.run(_call_context(repos=["alpha"], send_null_task=True))
+    assert [r["repo"]["id"] for r in null_task["repos"]] == ["alpha"]
+    assert null_task["grounding"] == []
+
+    # 5. Invalid args return error dict (parity with `inbound`).
     assert "error" in asyncio.run(_call_context())
+    assert "error" in asyncio.run(_call_context(send_null_task=True))
     assert "error" in asyncio.run(_call_context(task="   ", repos=[]))
     assert "error" in asyncio.run(_call_context(task="x", repos=[""]))
 

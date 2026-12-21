@@ -591,3 +591,76 @@ def test_context_invalid_args_exit_2(tmp_path, monkeypatch) -> None:
         res = runner.invoke(app, argv)
         assert res.exit_code == 2, argv
         assert res.stderr.strip() != ""
+
+
+# --- correctness-reader regressions (D1, D3, D4) ---
+
+
+def test_context_constellation_without_explicit_type_honors_fallback(tmp_path, monkeypatch) -> None:
+    # D1a: [sources.constellation] omitting `type` + degraded sibling still reports unknown --repo.
+    alpha = tmp_path / "alpha"
+    alpha.mkdir()
+    mr = tmp_path / ".mrconfig"
+    mr.write_text(f"[{alpha}]\ncheckout = x\n", encoding="utf-8")
+    cfg = tmp_path / "c1.toml"
+    cfg.write_text(
+        f'[sources.constellation]\nmrconfig = "{mr}"\n\n'
+        f'[sources.tracker]\ntype = "tracker"\nmrconfig = "{mr}"\n'
+        'command = ["python3", "-c", "import sys; sys.exit(1)"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("IRIS_CONFIG", str(cfg))
+    res = runner.invoke(app, ["context", "--repo", "alpha", "--repo", "typo"])
+    assert res.exit_code == 0
+    assert "repo 'typo' not found in constellation" in res.stderr
+
+    # D1b: [sources.constellation] omitting `type` with empty registry still reports unknown --repo.
+    empty_mr = tmp_path / "empty.mrconfig"
+    empty_mr.write_text("", encoding="utf-8")
+    cfg2 = tmp_path / "c2.toml"
+    cfg2.write_text(f'[sources.constellation]\nmrconfig = "{empty_mr}"\n', encoding="utf-8")
+    monkeypatch.setenv("IRIS_CONFIG", str(cfg2))
+    res2 = runner.invoke(app, ["context", "--repo", "typo"])
+    assert res2.exit_code == 0
+    assert "repo 'typo' not found in constellation" in res2.stderr
+
+    # D1c: degraded [sources.constellation] (no explicit type) + healthy second constellation -> suppress.
+    cfg3 = tmp_path / "c3.toml"
+    cfg3.write_text(
+        f'[sources.constellation]\nmrconfig = "{tmp_path / "missing.mrconfig"}"\n\n'
+        f'[sources.c2]\ntype = "constellation"\nmrconfig = "{empty_mr}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("IRIS_CONFIG", str(cfg3))
+    res3 = runner.invoke(app, ["context", "--repo", "alpha"])
+    assert res3.exit_code == 0
+    assert "not found in constellation" not in res3.stderr
+
+
+def test_non_constellation_repo_source_never_claims_not_found_in_constellation() -> None:
+    # D3: no constellation source configured -> never emit "not found in constellation".
+    from iris._present import assemble_context
+    from iris.config import Config, SourceSpec
+
+    cfg = Config(sources=[SourceSpec("custom", {}, type="custom")])
+    scoped = assemble_context(
+        cfg,
+        "",
+        ["beta"],
+        lambda c, q: FederationResult(nodes=[Node(id="alpha", kind="repo", title="alpha", source="custom")]),
+    )
+    assert scoped.repos == []
+    assert not any("not found in constellation" in n for n in scoped.notes)
+
+
+def test_present_rejects_bare_string_repos() -> None:
+    # D4: passing a bare str as `repos` fails loudly instead of splitting into characters.
+    import pytest
+
+    from iris._present import normalize_context_args, relevant_repos
+    from iris.core.compose import Composition
+
+    with pytest.raises(TypeError):
+        normalize_context_args("", "iris")
+    with pytest.raises(TypeError):
+        relevant_repos(Composition(), "", "iris")

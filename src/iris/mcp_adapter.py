@@ -54,7 +54,7 @@ def repos(tag: str | None = None) -> list[dict]:
 
 
 @mcp.tool()
-def context(task: str = "", repos: list[str] | None = None) -> dict:
+def context(task: str | None = None, repos: list[str] | None = None) -> dict:
     """Assemble scoped repos ⋈ their open issues AND the tasks that reference them, plus grounding,
     off the SAME composer the CLI uses (read-only). Pass ``repos`` to restrict the composed repo set
     explicitly (overrides ``<repo>#<n>`` refs in ``task``); omitting both ``repos`` and ``<repo>#<n>``
