@@ -45,11 +45,14 @@ class Query:
     ``frozenset({KIND_NODES})`` for ``repos``); ``None`` means "all kinds", the
     federate-everything default. Federation skips a source whose declared ``produces``
     is disjoint from ``kinds`` — it would only contribute discarded results.
+    ``repos`` carries explicit repo identities scoping a ``context`` read (taking
+    precedence over ``<repo>#<n>`` references parsed from ``text``).
     """
 
     text: str = ""
     tag: str | None = None
     kinds: frozenset[str] | None = None
+    repos: tuple[str, ...] = ()
 
 
 @dataclass

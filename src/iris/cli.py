@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from typing import Optional
 
 import typer
 
 import iris.sources  # noqa: F401  (registers the built-in sources)
 from iris.config import Config, active_config
-from iris._present import inbound_context, relevant_repos
-from iris.core.compose import compose_referenced_nodes, compose_repo_issues, is_gate_marked
+from iris._present import assemble_context, inbound_context, normalize_context_args
+from iris.core.compose import compose_referenced_nodes, is_gate_marked
 from iris.core.federation import FederationResult, federate
 from iris.core.membership import compose_membership
 from iris.core.model import Node
@@ -82,56 +83,59 @@ def ground(query: str = typer.Argument(..., help="The query to ground.")) -> Non
 
 
 @app.command()
-def context(task: str = typer.Argument(..., help="The task to assemble context for.")) -> None:
-    """Assemble the integral context relevant to a task (read-only).
+def context(
+    task: str = typer.Argument("", help="The task or topic to ground (optional when --repo is given)."),
+    repo: Optional[list[str]] = typer.Option(
+        None,
+        "--repo",
+        help="Restrict the composed repo set to this repo identity (repeatable; overrides <repo>#<n> refs in TASK).",
+    ),
+) -> None:
+    """Assemble the integral context relevant to a task and/or repo(s) (read-only).
 
-    Synthesizes repos ⋈ their open issues AND the standing tasks that reference them (the cross-source
-    joins) plus grounding on the task's terms, in one pass.
+    Synthesizes scoped repos ⋈ their open issues AND the standing tasks that reference them (the
+    cross-source joins) plus grounding on the task's terms, in one pass. Pass --repo (repeatable) or
+    cite <repo>#<n> in TASK to compose repos; a task naming neither returns grounding only.
     """
+    try:
+        clean_task, explicit = normalize_context_args(task, repo)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2)
     config = _load_config()
-    result = federate(config, Query(text=task, kinds=frozenset({KIND_NODES, KIND_HITS})))
-    composed = compose_repo_issues(result)
-    # Relevance-scope the display to the repos that actually participate in a join for this task —
-    # dropping join-less repos and multi-repo task scatter (iris#38). The composer keeps the full
-    # roster; scoping is a presentation concern, shared with the MCP adapter for parity.
-    relevant = relevant_repos(composed, task)
-    if relevant:
+    scoped = assemble_context(config, clean_task, explicit, federate)
+    if scoped.repos:
         typer.echo("## repos")
-        for rw in relevant:
+        for rw in scoped.repos:
             tags = f"  [{', '.join(rw.repo.tags)}]" if rw.repo.tags else ""
             typer.echo(f"{rw.repo.id}{tags}")
             for issue in rw.issues:
                 typer.echo(f"  - issue {issue.id}  {issue.title}")
             for gtd in rw.tasks:
                 typer.echo(f"  - task ^{gtd.id}  {_oneline(gtd.title)}")
-    if composed.unmatched:
+    if scoped.unmatched:
         typer.echo("## unmatched issues")
-        for issue in composed.unmatched:
+        for issue in scoped.unmatched:
             typer.echo(f"  - {issue.id}  {issue.title}")
-    if composed.unmatched_tasks:
+    if scoped.unmatched_tasks:
         typer.echo("## tasks referencing repos outside the constellation")
-        for gtd in composed.unmatched_tasks:
+        for gtd in scoped.unmatched_tasks:
             typer.echo(f"  - ^{gtd.id}  {_oneline(gtd.title)}")
-    if result.hits:
+    if scoped.hits:
         typer.echo("## grounding")
-        for hit in result.hits:
+        for hit in scoped.hits:
             typer.echo(f"{hit.ref}")
             if hit.excerpt:
                 typer.echo(f"  {hit.excerpt}")
-    _emit_notes(result)
-    for note in composed.notes:
+    for note in scoped.notes:
         typer.echo(f"# {note}", err=True)
     log_request(
         "context",
-        task,
-        hits=len(result.hits),
-        nodes=len(composed.repos),
+        clean_task,
+        hits=len(scoped.hits),
+        nodes=len(scoped.repos),
         sources=_source_names(config),
-        # Identity-miss counts (Brief F6): durably record the deferred protocol's arming signal.
-        extra={
-            "unmatched_issues": len(composed.unmatched),
-            "unmatched_tasks": len(composed.unmatched_tasks),
-        },
+        extra=scoped.telemetry_extra or None,
     )
 
 

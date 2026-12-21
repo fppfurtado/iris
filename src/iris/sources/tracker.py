@@ -12,11 +12,12 @@ overrides the top-level ``command`` / ``view`` / ``items`` / ``map`` / ``states`
 its host, never skipped silently. The issue state read by ``view`` maps through ``states`` (raw lowercased →
 canonical ``open`` / ``closed``, over the identity); an unmapped value carries no state (UNKNOWN downstream).
 
-Scoped by the query, not the registry (iris#36): the fan-out is restricted to the repos the query
-NAMES as ``<repo>#<n>`` — so ``context "mexer em iris#29"`` spawns the forge CLI only in ``iris``, and a
-query naming no repo (a bare ``context``, or the ``repos``/``ground`` reads that carry no task text)
-spawns nothing at all. This keeps the source ergonomic to enable in an active config over a large
-registry, where the old all-repos sweep made every read pay one subprocess per checkout.
+Scoped by the query, not the registry (iris#36, iris#88): the fan-out is restricted to explicit
+``query.repos`` when given, else to the repos the query NAMES as ``<repo>#<n>`` — so ``context --repo iris``
+or ``context "mexer em iris#29"`` spawns the forge CLI only in ``iris``, and a query naming no repo (a
+topic-only ``context``, or the ``repos``/``ground`` reads) spawns nothing at all. This keeps the source
+ergonomic to enable in an active config over a large registry, where the old all-repos sweep made every
+read pay one subprocess per checkout.
 
 Each open issue becomes a ``Node(kind="issue")`` plus a
 ``Relation(<repo-identity>, "has-open-issue", …)`` so the composer can group it under its repo. The
@@ -161,12 +162,10 @@ class TrackerSource:
         return self._read_open(query)
 
     def _read_open(self, query: Query) -> SourceResult:
-        # Scoped by construction (iris#36): the tracker spawns a forge CLI only for the repos the query
-        # NAMES as `<repo>#<n>`, not the whole registry. A query naming none — a bare `context`, or the
-        # `repos`/`ground` reads that carry no task text — derives zero targets and returns empty with
-        # no fan-out, no forge subprocess. (Config-time overrides like an explicit allowlist grow by
-        # validated need — iris#36 chose query-derived + empty-fallback; no allowlist until one is felt.)
-        wanted = set(repo_refs(query.text))
+        # Scoped by construction (iris#36, iris#88): explicit `query.repos` takes precedence over
+        # `<repo>#<n>` refs in `query.text`; a query naming neither derives zero targets and returns empty
+        # immediately without reading mrconfig or spawning any forge subprocess.
+        wanted = set(query.repos) if query.repos else set(repo_refs(query.text))
         if not wanted:
             return SourceResult(ok=True)
         mrconfig = Path(os.path.realpath(os.path.expanduser(self._mrconfig)))

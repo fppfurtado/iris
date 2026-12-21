@@ -176,6 +176,9 @@ class ConstellationSource:
                 "slug": identities.slugs[repo],
             }
             name = identities.by_path[repo]
+            candidate = identities.candidates.get(repo, name)
+            if candidate in identities.ambiguous:
+                attrs["ambiguous_name"] = candidate
             if not self._add_repo(name, repo, attrs, nodes, relations, registry_tags.get(repo, [])):
                 missing += 1
         if query.kinds is not None and KIND_UNIVERSE in query.kinds:
