@@ -202,8 +202,9 @@ implicit. Extend the model when a consumer validates a need for more issue field
   tracker `forges` key in `sources.example.toml` is a placeholder (`<…>`), the precedent it already holds for
   `forge-repos` and `check.exclude`.
 - **Telemetry:** `context` calls `log_request`. A read that composes repos records `nodes` as the repos it
-  shows and the identity-miss counts (`unmatched_issues` / `unmatched_tasks`) of its scope; a read with no repo
-  scope composes none, so it records no miss counts.
+  shows and the whole identity-miss counts of what it composed, while its notes show only the scope's misses:
+  `unmatched_tasks` over every open task in the store, `unmatched_issues` over the issues fetched for its scope.
+  A read with no repo scope composes none, so it records no miss counts.
 
 ## Task plan
 
