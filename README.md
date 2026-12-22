@@ -119,7 +119,7 @@ See [`sources.example.toml`](sources.example.toml) for the annotated reference.
 ```sh
 iris repos [--tag <tag>]      # list repos with their tags/roles (filter by a tag, a system/cluster name or a manifest tag word)
 iris ground "<query>"         # ground a query across federated sources
-iris context "<task>"         # assemble the integral context relevant to a task
+iris context ["<task>"] [--repo <repo>]...  # assemble context for a task and/or repo(s)
 iris chain "<item text>"      # resolve a work item's cross-repo dependency chain in one shot
 iris inbound <key>            # what cites one item (<repo>#<n> or ^<anchor>), joined to its live state
 iris check [--json]           # check constellation membership for drift (exit 0/1/2)
@@ -173,9 +173,12 @@ record whose locator starts with the table's `tasks` prefix is a citing task, an
 state (open/done, shown `[state unknown]` if not found) through the `tasks` source's `chain` read — see
 [`sources.example.toml`](sources.example.toml). An invalid key exits **2**.
 
-`context` **synthesizes** rather than juxtaposes: when a `tracker` source is declared, it joins each
-repo with its **open issues** (a genuine cross-source composition — the repo comes from one source, its
-issues from another) and renders them together:
+`context` **synthesizes** rather than juxtaposes: pass `--repo <name>` (repeatable; overrides `<repo>#<n>`
+refs in `<task>`) or cite `<repo>#<n>` in `<task>` to restrict the composed repo set. For the repos in scope,
+it joins each repo with its **open issues** (from `tracker`) and the standing **tasks** referencing it (from
+`tasks`), alongside grounding on `<task>` (when non-empty). A topic-only query with neither `--repo` nor
+`<repo>#<n>` skips the node sources and returns grounding only; omitting both `<task>` and `--repo` (or
+passing a blank `--repo`) exits **2**:
 
 ```
 ## repos
@@ -237,7 +240,7 @@ clean for piping.
 
 - tool **`ground(query)`** — ground a query across federated sources
 - tool **`repos(tag?)`** — list repos with tags/roles; `tag` takes a descriptor tag, a system (cluster) name or a manifest tag word
-- tool **`context(task)`** — repos ⋈ their open issues plus grounding (the same composed join the CLI renders)
+- tool **`context(task?, repos?)`** — scoped repos ⋈ their open issues and referencing tasks, plus grounding when `task` is non-empty (the same composition and scoping the CLI renders; `repos` takes precedence over `<repo>#<n>` refs in `task`)
 - tool **`chain(item)`** — a work item ⋈ its referenced nodes' live state, with candidate blockers and a distinct `unknown_unresolved` (the same composition the CLI renders)
 - tool **`inbound(key)`** — one item's live state ⋈ the tasks and records that cite it, with a distinct `unknown`, plus `searched` and `not_covered`; each task carries `state` (`open` / `done` / `unknown`) (the same composition the CLI renders)
 - resource **`iris://nodes`** — all federated nodes (read-only enumerable)

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 _SECTION = re.compile(r"(?m)^\[(?P<name>[^\]]+)\]\s*$")
@@ -165,11 +165,13 @@ def identity(path: Path, checkout: str = "") -> str:
 @dataclass(frozen=True)
 class Identities:
     """The registry's join identities: ``by_path`` maps each entry to its identity, ``ambiguous`` lists the
-    names two or more entries would take (such an entry is keyed by its registry path instead)."""
+    names two or more entries would take (such an entry is keyed by its registry path instead), and
+    ``candidates`` maps each entry to the name it would have taken before ambiguity resolution."""
 
     by_path: dict[Path, str]
     slugs: dict[Path, str]
     ambiguous: frozenset[str]
+    candidates: dict[Path, str] = field(default_factory=dict)
 
 
 def identity_map(entries: list[tuple[Path, str]]) -> Identities:
@@ -186,7 +188,7 @@ def identity_map(entries: list[tuple[Path, str]]) -> Identities:
         counts[name] = counts.get(name, 0) + 1
     ambiguous = frozenset(name for name, n in counts.items() if n > 1)
     by_path = {path: (str(path) if name in ambiguous else name) for path, name in candidates.items()}
-    return Identities(by_path=by_path, slugs=slugs, ambiguous=ambiguous)
+    return Identities(by_path=by_path, slugs=slugs, ambiguous=ambiguous, candidates=candidates)
 
 
 def ambiguity_note(ambiguous: frozenset[str] | set[str]) -> str:

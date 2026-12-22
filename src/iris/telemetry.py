@@ -34,8 +34,9 @@ def log_request(
     nothing is written, so the shipped default stays read-only by construction. When it is
     set to a path, one line ``{"ts", "op", "query", "hits", "nodes", "sources"}`` is
     appended (parent dirs created if missing). ``extra`` merges op-specific fields into that
-    record — e.g. ``context`` records the identity-miss counts (``unmatched_issues`` /
-    ``unmatched_tasks``, the Brief F6 signal) so the deferred F6 protocol's arming trigger
+    record — e.g. a ``context`` read that composes repos records the whole identity-miss counts of what it
+    composed (``unmatched_tasks`` over every open task, ``unmatched_issues`` over the issues fetched for
+    its scope: the Brief F6 signal; a read with no repo scope records none) so the deferred F6 protocol's arming trigger
     ("fires on the first real identity-miss") is durably auditable rather than scrolling by
     on ephemeral stderr; ops that pass no ``extra`` keep their record shape unchanged. Never
     raises: any failure to log is swallowed so telemetry can never break a read.

@@ -22,11 +22,11 @@ gh issue list --repo <r2> ...    # per repo             → open issues of r2
 **The single composed iris call (1 call):**
 
 ```sh
-iris context "<task>"            # repos ⋈ their open issues, already joined
+iris context --repo <r1> --repo <r2>   # those repos ⋈ their open issues, already joined
 ```
 
-With a `tracker` source declared (see `sources.example.toml`), `iris context` returns each repo followed
-by its open issues in one pass — the join iris now owns (seam rule C6/R1). The manual `1 + N` calls plus a
+With a `tracker` source declared (see `sources.example.toml`), `iris context` returns each repo it names
+(by `--repo`, or by `<repo>#<n>` in the task text) followed by its open issues in one pass — the join iris now owns (seam rule C6/R1). The manual `1 + N` calls plus a
 hand-join collapse to **one** call.
 
 ## The equivalence is proven, deterministically
@@ -48,8 +48,8 @@ is an *established-cause* earn candidate, not an n=1 (epistemics Route A).
 text for `<repo>#<n>` references and file it under that repo BY HAND — exactly the cross a session does to
 notice "which standing tasks land on this repo, and does any land here at all?".
 
-**The one composed call:** `iris context "<task>"` returns, under each repo, its open issues **and** the
-tasks referencing it, in one pass.
+**The one composed call:** `iris context --repo <repo>` returns, under the repo, its open issues **and** the
+tasks referencing it, in one pass. A task text naming no repo returns grounding only.
 
 `tests/test_earn_datum.py::test_composed_gtd_join_equals_manual_hand_cross` proves the equivalence
 deterministically: the composed `repo ⋈ tasks` equals the hand-cross, a task naming two repos lands under

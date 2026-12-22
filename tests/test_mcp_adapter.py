@@ -20,9 +20,18 @@ async def _connect_and_call(tag: str) -> tuple[set[str], list[dict]]:
     return {t.name for t in tools}, result.structured_content["result"]
 
 
-async def _call_context(task: str) -> dict:
+async def _call_context(
+    task: str | None = "", repos: list[str] | None = None, *, send_null_task: bool = False
+) -> dict:
+    args: dict = {}
+    if send_null_task:
+        args["task"] = None
+    elif task:
+        args["task"] = task
+    if repos is not None:
+        args["repos"] = repos
     async with Client(mcp) as client:
-        result = await client.call_tool("context", {"task": task})
+        result = await client.call_tool("context", args)
     sc = result.structured_content
     return sc.get("result", sc)
 
@@ -97,15 +106,82 @@ def _tasks_config(tmp_path: Path) -> Path:
 def test_mcp_context_returns_tasks_join_matching_cli(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("IRIS_CONFIG", str(_tasks_config(tmp_path)))
 
-    data = asyncio.run(_call_context("some task"))
+    data = asyncio.run(_call_context("some task", repos=["meta-system"]))
 
     # MCP exposes the repo ⋈ tasks join (arm-a), off the same composer as the CLI
     tasks = {rw["repo"]["id"]: [t["id"] for t in rw["tasks"]] for rw in data["repos"]}
     assert tasks == {"meta-system": ["k9"]}
 
-    cli_out = CliRunner().invoke(app, ["context", "some task"]).output
+    cli_out = CliRunner().invoke(app, ["context", "--repo", "meta-system", "some task"]).output
     assert "task ^k9" in cli_out
     assert "work meta-system#7 soon" in cli_out
+
+
+def test_mcp_context_explicit_repos_and_strict_empty_scope_parity(tmp_path, monkeypatch) -> None:
+    import json as json_mod
+
+    for name in ("alpha", "beta"):
+        (tmp_path / name).mkdir()
+    mrconfig = tmp_path / ".mrconfig"
+    mrconfig.write_text(
+        f"[{tmp_path / 'alpha'}]\ncheckout = x\n[{tmp_path / 'beta'}]\ncheckout = x\n",
+        encoding="utf-8",
+    )
+    tasks_json = (
+        "import json; print(json.dumps(["
+        "{'id': 'a1', 'text': 'work alpha#1'},"
+        "{'id': 'b1', 'text': 'work beta#2'},"
+        "{'id': 'g1', 'text': 'chase ghost#9'}]))"
+    )
+    ground_json = "import json; print(json.dumps({'items':[{'ref':'r1','excerpt':'E'}]}))"
+    cfg = tmp_path / "sources.toml"
+    cfg.write_text(
+        f'[sources.constellation]\ntype = "constellation"\nmrconfig = "{mrconfig}"\n\n'
+        f'[sources.tracker]\ntype = "tracker"\nmrconfig = "{mrconfig}"\n'
+        f'command = ["python3", "-c", "{_FAKE_ISSUES}"]\n\n'
+        f'[sources.gtd]\ntype = "tasks"\ncommand = ["python3", "-c", "{tasks_json}"]\n\n'
+        f'[sources.notes]\ntype = "cli-json"\ncommand = ["python3", "-c", "{ground_json}"]\n'
+        'items = "items"\n[sources.notes.map]\nref = "ref"\nexcerpt = "excerpt"\n',
+        encoding="utf-8",
+    )
+    log_path = tmp_path / "req.jsonl"
+    monkeypatch.setenv("IRIS_CONFIG", str(cfg))
+    monkeypatch.setenv("IRIS_REQUEST_LOG", str(log_path))
+
+    # 1. Unscoped topic query: grounding only, no repo dump, no unmatched leak.
+    unscoped = asyncio.run(_call_context("alpha finanças"))
+    assert unscoped["repos"] == [] and unscoped["unmatched_tasks"] == []
+    assert [h["ref"] for h in unscoped["grounding"]] == ["r1"]
+
+    # 2. Explicit repos=["alpha"] with no task: fetches alpha's issues & tasks, skips grounding, hides ghost.
+    scoped = asyncio.run(_call_context(repos=["alpha"]))
+    assert [r["repo"]["id"] for r in scoped["repos"]] == ["alpha"]
+    assert [i["id"] for i in scoped["repos"][0]["issues"]] == ["alpha#5"]
+    assert [t["id"] for t in scoped["repos"][0]["tasks"]] == ["a1"]
+    assert scoped["grounding"] == []
+    assert scoped["unmatched_tasks"] == []
+    assert not any("ghost" in n for n in scoped["notes"])
+
+    # 3. Unknown explicit repo surfaces note.
+    missing = asyncio.run(_call_context(repos=["missing"]))
+    assert missing["repos"] == []
+    assert "repo 'missing' not found in constellation" in missing["notes"]
+
+    # 4. Explicit null task with repos works (D2: MCP clients often send null for optional params).
+    null_task = asyncio.run(_call_context(repos=["alpha"], send_null_task=True))
+    assert [r["repo"]["id"] for r in null_task["repos"]] == ["alpha"]
+    assert null_task["grounding"] == []
+
+    # 5. Invalid args return error dict (parity with `inbound`).
+    assert "error" in asyncio.run(_call_context())
+    assert "error" in asyncio.run(_call_context(send_null_task=True))
+    assert "error" in asyncio.run(_call_context(task="   ", repos=[]))
+    assert "error" in asyncio.run(_call_context(task="x", repos=[""]))
+
+    # Telemetry: unscoped omits F6 counts; scoped logs nodes=1, repos=["alpha"], full unmatched_tasks=1.
+    records = [json_mod.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+    assert records[0]["nodes"] == 0 and "unmatched_tasks" not in records[0]
+    assert records[1]["nodes"] == 1 and records[1]["repos"] == ["alpha"] and records[1]["unmatched_tasks"] == 1
 
 
 # --- SP-T6: MCP `inbound` — the same records as the CLI, off the same composer ---------------------

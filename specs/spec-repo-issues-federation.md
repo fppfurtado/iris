@@ -1,7 +1,7 @@
 # Spec: repo ⋈ open-issues — the first cross-source composition (iris#31)
 
-- Frozen at: 2026-09-04 (v1) · 2026-11-19 (v2, v3)
-- Spec version: v3
+- Frozen at: 2026-09-04 (v1) · 2026-11-19 (v2, v3) · 2026-12-21 (v4)
+- Spec version: v4
 - Source: Problem Brief `costura-iris-fonte` v1 (frozen 2026-09-04) — **PRD stage skipped** (craft-call:
   bounded single-feature increment on existing federation architecture; the Brief already carries the
   requirement-level content this increment needs — job F4, constraints C6/C7, and the testable success
@@ -96,7 +96,8 @@ user-facing (CLI + MCP):
 - **CHOSEN — upgrade the existing `context` surface from juxtaposition to synthesis.** `context` is already
   the "assemble the integral context" command, explicitly marked *"Fase 1 heuristic … juxtaposition"*;
   rendering each repo followed by its open issues is exactly the synthesis it was scaffolded to grow into,
-  and it matches the Brief's own earn phrasing (`iris context <repo>`). The join logic lives in the
+  and it matches the Brief's own earn phrasing (`iris context <repo>`, spelled `iris context --repo <repo>`:
+  a read composes only the repos it names, by `--repo` or by `<repo>#<n>` in its text). The join logic lives in the
   composer (not the command), so CLI and MCP share it.
   - over **a dedicated new command (`iris repo <name>` / `iris issues`)** — rejected for this increment: a
     new top-level surface is unearned while `context` is the declared home for integral context; revisit
@@ -200,7 +201,10 @@ implicit. Extend the model when a consumer validates a need for more issue field
   (the source-agnostic invariant is a *test*, per S2). [v3] `test_docs_check.py` also asserts that every
   tracker `forges` key in `sources.example.toml` is a placeholder (`<…>`), the precedent it already holds for
   `forge-repos` and `check.exclude`.
-- **Telemetry:** `context` already calls `log_request`; the composed path keeps that unchanged.
+- **Telemetry:** `context` calls `log_request`. A read that composes repos records `nodes` as the repos it
+  shows and the whole identity-miss counts of what it composed, while its notes show only the scope's misses:
+  `unmatched_tasks` over every open task in the store, `unmatched_issues` over the issues fetched for its scope.
+  A read with no repo scope composes none, so it records no miss counts.
 
 ## Task plan
 
@@ -238,7 +242,7 @@ implicit. Extend the model when a consumer validates a need for more issue field
 - **SP-T5: earn-datum + config example + invariant proofs.** (a) A persisted, deterministic equivalence test:
   over a fixture, the composed `context` output equals the hand-joined baseline (repos ∪ per-repo open-issue
   lists) — the buildable half of the S3 earn test. (b) A reproducible one-shot comparison note (1 composed
-  `iris context <repo>` call vs the N direct calls `iris repos` + `gh issue list` per repo) recorded for the
+  `iris context --repo <repo>...` call vs the N direct calls `iris repos` + `gh issue list` per repo) recorded for the
   `^dogfd1` audit — the *datum*, not the verdict (the publish/hold call is the operator's, Brief N2). (c) Add
   a source-agnostic `[sources.tracker]` block to `sources.example.toml` (no org/host). (d) Extend
   `test_readonly_guard.py` and `test_s2_proof.py` to cover the tracker adapter (read-only + names no private

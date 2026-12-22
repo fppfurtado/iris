@@ -13,9 +13,9 @@ from dataclasses import asdict
 from fastmcp import FastMCP
 
 import iris.sources  # noqa: F401  (registers the built-in sources)
-from iris._present import inbound_context, relevant_repos
+from iris._present import assemble_context, inbound_context, normalize_context_args
 from iris.config import Config, active_config
-from iris.core.compose import compose_referenced_nodes, compose_repo_issues, is_gate_marked
+from iris.core.compose import compose_referenced_nodes, is_gate_marked
 from iris.core.federation import federate
 from iris.core.source import KIND_CHAIN, KIND_HITS, KIND_NODES, Query
 from iris.sources._repos import parse_key
@@ -54,39 +54,38 @@ def repos(tag: str | None = None) -> list[dict]:
 
 
 @mcp.tool()
-def context(task: str) -> dict:
-    """Assemble repos ⋈ their open issues AND the tasks that reference them, plus grounding, off the
-    SAME composer the CLI uses (read-only)."""
+def context(task: str | None = None, repos: list[str] | None = None) -> dict:
+    """Assemble scoped repos ⋈ their open issues AND the tasks that reference them, plus grounding,
+    off the SAME composer the CLI uses (read-only). Pass ``repos`` to restrict the composed repo set
+    explicitly (overrides ``<repo>#<n>`` refs in ``task``); omitting both ``repos`` and ``<repo>#<n>``
+    returns grounding only. At least one of ``task`` or ``repos`` is required."""
+    try:
+        clean_task, explicit = normalize_context_args(task, repos)
+    except ValueError as exc:
+        return {"error": str(exc)}
     config = active_config()
-    result = federate(config, Query(text=task, kinds=frozenset({KIND_NODES, KIND_HITS})))
-    composed = compose_repo_issues(result)
+    scoped = assemble_context(config, clean_task, explicit, federate)
     log_request(
         "context",
-        task,
-        hits=len(result.hits),
-        nodes=len(composed.repos),
+        clean_task,
+        hits=len(scoped.hits),
+        nodes=len(scoped.repos),
         sources=_source_names(config),
-        # Identity-miss counts (Brief F6): parity with the CLI — the F6 arming signal, durable.
-        extra={
-            "unmatched_issues": len(composed.unmatched),
-            "unmatched_tasks": len(composed.unmatched_tasks),
-        },
+        extra=scoped.telemetry_extra or None,
     )
     return {
-        # Relevance-scope: drop join-less repos + multi-repo task scatter — shared with the CLI for
-        # parity (iris#38).
         "repos": [
             {
                 "repo": asdict(rw.repo),
                 "issues": [asdict(i) for i in rw.issues],
                 "tasks": [asdict(t) for t in rw.tasks],
             }
-            for rw in relevant_repos(composed, task)
+            for rw in scoped.repos
         ],
-        "unmatched": [asdict(i) for i in composed.unmatched],
-        "unmatched_tasks": [asdict(t) for t in composed.unmatched_tasks],
-        "grounding": [asdict(hit) for hit in result.hits],
-        "notes": result.notes + composed.notes,
+        "unmatched": [asdict(i) for i in scoped.unmatched],
+        "unmatched_tasks": [asdict(t) for t in scoped.unmatched_tasks],
+        "grounding": [asdict(hit) for hit in scoped.hits],
+        "notes": scoped.notes,
     }
 
 

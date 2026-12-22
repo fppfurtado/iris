@@ -268,3 +268,56 @@ def test_context_mode_unaffected_by_chain_support(tmp_path):
     res = src.read(Query(text="work on iris#1", kinds=frozenset({KIND_NODES})))
     assert res.ok and [n.id for n in res.nodes] == ["iris#1"]
     assert any(r.type == "has-open-issue" for r in res.relations)
+
+
+# --- iris#88: explicit `Query.repos` scopes fan-out (overrides `<repo>#<n>` in text) ---
+
+
+def test_explicit_repos_scopes_fanout_without_hash_ref(tmp_path):
+    cfg, _ = _mrconfig(tmp_path, "alpha", "beta")
+    calls: list[str] = []
+
+    def runner(cmd, cwd):
+        calls.append(Path(cwd).name)
+        return '[{"number": 3, "title": "alpha open"}]'
+
+    src = TrackerSource("tracker", {"mrconfig": str(cfg), "command": ["gh"]}, runner=runner)
+    res = src.read(Query(text="finanças fatura Inter", kinds=frozenset({KIND_NODES}), repos=("alpha",)))
+
+    assert res.ok
+    assert calls == ["alpha"]
+    assert [n.id for n in res.nodes] == ["alpha#3"]
+
+
+def test_explicit_repos_overrides_text_refs(tmp_path):
+    cfg, _ = _mrconfig(tmp_path, "alpha", "beta")
+    calls: list[str] = []
+
+    def runner(cmd, cwd):
+        calls.append(Path(cwd).name)
+        return f'[{{"number": 1, "title": "from {Path(cwd).name}"}}]'
+
+    src = TrackerSource("tracker", {"mrconfig": str(cfg), "command": ["gh"]}, runner=runner)
+    res = src.read(Query(text="see beta#7", kinds=frozenset({KIND_NODES}), repos=("alpha",)))
+
+    assert res.ok
+    assert calls == ["alpha"]
+    assert [n.id for n in res.nodes] == ["alpha#1"]
+
+
+def test_explicit_repos_notes_ambiguous_name(tmp_path):
+    one = tmp_path / "x1"
+    two = tmp_path / "x2"
+    for repo, org in ((one, "org1"), (two, "org2")):
+        (repo / ".git").mkdir(parents=True)
+        (repo / ".git" / "config").write_text(f'[remote "origin"]\n\turl = git@github.com:{org}/foo.git\n')
+    cfg = tmp_path / ".mrconfig"
+    cfg.write_text(f"[{one}]\n[{two}]\n", encoding="utf-8")
+    calls: list[Path] = []
+    src = TrackerSource(
+        "tracker", {"mrconfig": str(cfg), "command": ["gh"]}, runner=lambda c, w: calls.append(w) or "[]"
+    )
+    res = src.read(Query(text="", kinds=frozenset({KIND_NODES}), repos=("foo",)))
+
+    assert calls == [] and res.nodes == []
+    assert "ambiguous identity (two or more registry entries): foo" in res.note
