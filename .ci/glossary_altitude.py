@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""glossary_altitude — the commit-time altitude check for a domain glossary (throughline; agent-kit #1756).
+"""glossary_altitude — the commit-time altitude check for a domain glossary.
+
+This repo's own code (fppfurtado/ai-workbench#105). It began as a verbatim copy of throughline 2.37.0; the text below
+keeps that origin, and the siblings it names (`land_gate.py`, `domain_glossary.py`, `GLOSSARY_ALTITUDE.md`) are not in
+this repo. Only the pre-commit hook runs it here: no CI does.
 
 A glossary write that no review stage reads (a stand-alone edit) used to meet no altitude check at all: the at-source
 judgment lives in `review`, and the at-rest pass runs on demand. This tool closes that gap at the commit, whatever

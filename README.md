@@ -270,7 +270,7 @@ additional federated sources grow by validated need (tracked in the issue backlo
 
 ## Development
 
-This repo follows the [**throughline**](AGENTS.md) working discipline. Tests and lint:
+Agent instructions: [AGENTS.md](AGENTS.md). Tests and lint:
 
 ```sh
 uv run pytest
